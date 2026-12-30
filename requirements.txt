@@ -1,0 +1,15 @@
+
+fastapi
+uvicorn
+streamlit
+requests
+pandas
+numpy
+scikit-learn
+joblib
+python-dotenv
+pydantic
+langchain
+langchain-core
+langchain-google-genai
+gradio
