@@ -1,10 +1,22 @@
+
 import streamlit as st
 import requests
 import pandas as pd
 
 
-API_URL ="https://intelligent-customer-review-analytics.onrender.com/analyze"
+# --------------------------------
+# API CONFIGURATION
+# --------------------------------
 
+BASE_URL = "https://intelligent-customer-review-analytics.onrender.com"
+
+ANALYZE_URL = f"{BASE_URL}/analyze"
+REVIEWS_URL = f"{BASE_URL}/reviews"
+
+
+# --------------------------------
+# PAGE CONFIGURATION
+# --------------------------------
 
 st.set_page_config(
     page_title="Customer Review Intelligence",
@@ -28,7 +40,8 @@ st.header("Analyze Customer Review")
 
 review = st.text_area(
     "Enter customer review",
-    placeholder="The product stopped working after two days. I want a refund."
+    placeholder="The product stopped working after two days. I want a refund.",
+    height=120
 )
 
 
@@ -42,25 +55,33 @@ if st.button("Analyze Review", type="primary"):
 
         try:
 
-            response = requests.post(
-                f"{API_URL}/analyze",
-                json={"review": review},
-                timeout=120
-            )
+            with st.spinner("Analyzing customer review..."):
 
-            response.raise_for_status()
+                response = requests.post(
+                    ANALYZE_URL,
+                    json={"review": review},
+                    timeout=180
+                )
 
-            result = response.json()
+                response.raise_for_status()
+
+                result = response.json()
 
             st.success("Review analyzed successfully!")
 
-            # ML sentiment
+            # --------------------------------
+            # ML SENTIMENT
+            # --------------------------------
 
             st.subheader("Traditional ML Sentiment")
 
-            st.write(result["ml_sentiment"].upper())
+            st.write(
+                result["ml_sentiment"].upper()
+            )
 
-            # LLM sentiment
+            # --------------------------------
+            # LLM SENTIMENT
+            # --------------------------------
 
             st.subheader("Gemini Sentiment")
 
@@ -72,11 +93,13 @@ if st.button("Analyze Review", type="primary"):
                 result["llm_sentiment"]["reason"]
             )
 
-            # Severity
+            # --------------------------------
+            # SEVERITY
+            # --------------------------------
 
             st.subheader("Review Severity")
 
-            severity = result["severity"]["severity"]
+            severity = result["severity"]["severity"].lower()
 
             if severity == "high":
 
@@ -90,9 +113,13 @@ if st.button("Analyze Review", type="primary"):
 
                 st.success("LOW")
 
-            st.write(result["severity"]["reason"])
+            st.write(
+                result["severity"]["reason"]
+            )
 
-            # Spam detection
+            # --------------------------------
+            # SPAM DETECTION
+            # --------------------------------
 
             st.subheader("Spam Detection")
 
@@ -104,51 +131,99 @@ if st.button("Analyze Review", type="primary"):
 
                 st.success("Not spam")
 
-            st.write(result["spam"]["reason"])
+            st.write(
+                result["spam"]["reason"]
+            )
 
-            # Topics
+            # --------------------------------
+            # TOPIC EXTRACTION
+            # --------------------------------
 
             st.subheader("Extracted Topics")
 
+            topics = result["topics"]["topics"]
+
             st.write(
-                ", ".join(result["topics"]["topics"])
+                ", ".join(topics)
             )
 
-            # Aspect analysis
+            # --------------------------------
+            # ASPECT ANALYSIS
+            # --------------------------------
 
             st.subheader("Existing Aspect Analysis")
 
-            st.json(result["aspect_analysis"])
+            st.json(
+                result["aspect_analysis"]
+            )
 
-            # Customer reply
+            # --------------------------------
+            # CUSTOMER REPLY
+            # --------------------------------
 
             st.subheader("Generated Customer Reply")
 
-            st.info(result["customer_reply"])
+            st.info(
+                result["customer_reply"]
+            )
 
-            # Ticket
+            # --------------------------------
+            # SUPPORT TICKET
+            # --------------------------------
 
             st.subheader("Support Ticket")
 
             if result["ticket"]:
 
-                st.json(result["ticket"])
+                st.json(
+                    result["ticket"]
+                )
 
             else:
 
                 st.write("No support ticket required.")
 
-        except requests.exceptions.RequestException as e:
+        except requests.exceptions.Timeout:
 
-            st.error(f"API connection error: {e}")
+            st.error(
+                "The API request timed out. Please try again."
+            )
+
+        except requests.exceptions.ConnectionError:
+
+            st.error(
+                "Cannot connect to the FastAPI backend. "
+                "Please check whether the Render service is running."
+            )
+
+        except requests.exceptions.HTTPError as e:
+
+            st.error(
+                f"API returned an HTTP error: {e}"
+            )
+
+            try:
+                st.json(response.json())
+            except ValueError:
+                st.write(response.text)
+
+        except KeyError as e:
+
+            st.error(
+                f"Expected field missing from API response: {e}"
+            )
+
+            st.json(result)
 
         except Exception as e:
 
-            st.error(f"Error: {e}")
+            st.error(
+                f"Error: {e}"
+            )
 
 
 # --------------------------------
-# DASHBOARD
+# CUSTOMER REVIEW DASHBOARD
 # --------------------------------
 
 st.divider()
@@ -158,80 +233,144 @@ st.header("Customer Review Dashboard")
 
 try:
 
-    response = requests.get(
-        f"{API_URL}/reviews",
-        timeout=30
-    )
+    with st.spinner("Loading customer reviews..."):
 
-    response.raise_for_status()
+        response = requests.get(
+            REVIEWS_URL,
+            timeout=60
+        )
 
-    records = response.json()["reviews"]
+        response.raise_for_status()
+
+        records = response.json()["reviews"]
+
 
     if records:
 
         df = pd.DataFrame(records)
 
+        # --------------------------------
+        # DASHBOARD METRICS
+        # --------------------------------
+
         col1, col2, col3, col4 = st.columns(4)
 
-        col1.metric("Total Reviews", len(df))
+        col1.metric(
+            "Total Reviews",
+            len(df)
+        )
 
         col2.metric(
             "Positive Reviews",
-            (df["sentiment"].str.lower() == "positive").sum()
+            (
+                df["sentiment"].astype(str).str.lower()
+                == "positive"
+            ).sum()
         )
 
         col3.metric(
             "Negative Reviews",
-            (df["sentiment"].str.lower() == "negative").sum()
+            (
+                df["sentiment"].astype(str).str.lower()
+                == "negative"
+            ).sum()
         )
 
         col4.metric(
             "High Severity",
-            (df["severity"].str.lower() == "high").sum()
+            (
+                df["severity"].astype(str).str.lower()
+                == "high"
+            ).sum()
         )
+
+        # --------------------------------
+        # SENTIMENT DISTRIBUTION
+        # --------------------------------
 
         st.subheader("Sentiment Distribution")
 
         sentiment_counts = df["sentiment"].value_counts()
 
-        st.bar_chart(sentiment_counts)
+        st.bar_chart(
+            sentiment_counts
+        )
+
+        # --------------------------------
+        # SEVERITY DISTRIBUTION
+        # --------------------------------
 
         st.subheader("Severity Distribution")
 
         severity_counts = df["severity"].value_counts()
 
-        st.bar_chart(severity_counts)
+        st.bar_chart(
+            severity_counts
+        )
+
+        # --------------------------------
+        # RECENT REVIEWS
+        # --------------------------------
 
         st.subheader("Recent Reviews")
 
+        display_columns = [
+            "id",
+            "review",
+            "sentiment",
+            "severity",
+            "spam",
+            "created_at"
+        ]
+
+        available_columns = [
+            column
+            for column in display_columns
+            if column in df.columns
+        ]
+
         st.dataframe(
-            df[
-                [
-                    "id",
-                    "review",
-                    "sentiment",
-                    "severity",
-                    "spam",
-                    "created_at"
-                ]
-            ],
+            df[available_columns],
             use_container_width=True,
             hide_index=True
         )
 
+        # --------------------------------
+        # DOWNLOAD CSV
+        # --------------------------------
+
         st.download_button(
-            "Download CSV",
-            df.to_csv(index=False).encode("utf-8"),
-            "customer_reviews.csv",
-            "text/csv"
+            label="Download CSV",
+            data=df.to_csv(index=False).encode("utf-8"),
+            file_name="customer_reviews.csv",
+            mime="text/csv"
         )
 
     else:
 
         st.info("No reviews available.")
 
-except requests.exceptions.RequestException:
+
+except requests.exceptions.Timeout:
 
     st.warning(
-        "Start the FastAPI backend to view the dashboard."
+        "Dashboard request timed out. Please try again."
+    )
+
+except requests.exceptions.ConnectionError:
+
+    st.warning(
+        "Cannot connect to the FastAPI backend."
+    )
+
+except requests.exceptions.HTTPError as e:
+
+    st.error(
+        f"Dashboard API error: {e}"
+    )
+
+except Exception as e:
+
+    st.error(
+        f"Dashboard error: {e}"
     )
