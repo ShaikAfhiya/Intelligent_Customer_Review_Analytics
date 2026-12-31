@@ -3,7 +3,7 @@ import requests
 import pandas as pd
 
 
-API_URL = "https://intelligent-customer-review-analytics.onrender.com/docs"
+API_URL ="https://intelligent-customer-review-analytics.onrender.com/analyze"
 
 
 st.set_page_config(
