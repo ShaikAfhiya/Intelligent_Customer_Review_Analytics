@@ -3,7 +3,7 @@ import requests
 import pandas as pd
 
 
-API_URL = "http://127.0.0.1:8000"
+API_URL = "https://intelligent-customer-review-analytics.onrender.com/docs"
 
 
 st.set_page_config(
